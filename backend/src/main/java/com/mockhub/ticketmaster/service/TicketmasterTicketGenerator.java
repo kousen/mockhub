@@ -57,7 +57,7 @@ public class TicketmasterTicketGenerator {
 
     @Transactional
     public void generateForEvent(Event event) {
-        Venue venue = event.getVenue();
+        Venue venue = managedVenue(event.getVenue());
 
         // If venue has no sections, create generic ones and flush to DB
         if (venue.getSections().isEmpty()) {
@@ -138,6 +138,22 @@ public class TicketmasterTicketGenerator {
 
         log.info("Generated {} tickets and {} listings for event: {}",
                 totalTickets, totalListings, event.getName());
+    }
+
+    /**
+     * The Ticketmaster sync is not transactional, so the venue it hands over is detached:
+     * its sections or seat rows are unloaded lazy collections, or the venue itself is an
+     * uninitialized proxy. Reload it inside this method's transaction so they can load (#317).
+     * A venue without an id has never been saved, so there is nothing to reload; the sync
+     * always saves first, and only unit tests with hand-built venues take that branch.
+     */
+    private Venue managedVenue(Venue venue) {
+        Long venueId = venue.getId();
+        if (venueId == null) {
+            return venue;
+        }
+        return venueRepository.findById(venueId).orElseThrow(() ->
+                new IllegalStateException("Venue " + venueId + " not found while generating tickets"));
     }
 
     @Transactional

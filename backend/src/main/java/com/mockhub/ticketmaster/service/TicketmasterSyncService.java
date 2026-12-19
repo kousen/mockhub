@@ -77,6 +77,8 @@ public class TicketmasterSyncService {
         int newEvents = 0;
         int updatedEvents = 0;
         int skippedEvents = 0;
+        int failedEvents = 0;
+        int failedFetches = 0;
 
         for (String classification : CLASSIFICATIONS_TO_SYNC) {
             try {
@@ -89,16 +91,26 @@ public class TicketmasterSyncService {
                         case NEW -> newEvents++;
                         case UPDATED -> updatedEvents++;
                         case SKIPPED -> skippedEvents++;
+                        case FAILED -> failedEvents++;
                     }
                 }
             } catch (Exception e) {
-                log.error("Failed to fetch Ticketmaster events for classification '{}': {}",
-                        classification, e.getMessage());
+                failedFetches++;
+                log.error("Failed to fetch Ticketmaster events for classification '{}'",
+                        classification, e);
             }
         }
 
-        log.info("Ticketmaster sync complete: {} new, {} updated, {} skipped",
-                newEvents, updatedEvents, skippedEvents);
+        if (failedEvents > 0 || failedFetches > 0) {
+            // A clean-looking summary hid ~130 failures a night for weeks (#317).
+            log.warn("Ticketmaster sync complete: {} new, {} updated, {} skipped, {} FAILED, "
+                            + "{} of {} classification fetches FAILED",
+                    newEvents, updatedEvents, skippedEvents, failedEvents,
+                    failedFetches, CLASSIFICATIONS_TO_SYNC.size());
+        } else {
+            log.info("Ticketmaster sync complete: {} new, {} updated, {} skipped",
+                    newEvents, updatedEvents, skippedEvents);
+        }
     }
 
     /**
@@ -167,9 +179,9 @@ public class TicketmasterSyncService {
         try {
             return processEvent(tmEvent);
         } catch (Exception e) {
-            log.error("Failed to process Ticketmaster event '{}' ({}): {}",
-                    tmEvent.name(), tmEvent.id(), e.getMessage());
-            return SyncResult.SKIPPED;
+            log.error("Failed to process Ticketmaster event '{}' ({})",
+                    tmEvent.name(), tmEvent.id(), e);
+            return SyncResult.FAILED;
         }
     }
 
@@ -345,6 +357,6 @@ public class TicketmasterSyncService {
     }
 
     enum SyncResult {
-        NEW, UPDATED, SKIPPED
+        NEW, UPDATED, SKIPPED, FAILED
     }
 }
