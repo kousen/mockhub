@@ -188,6 +188,27 @@ class TicketmasterTicketGeneratorTest {
         verify(listingRepository, org.mockito.Mockito.never()).saveAll(anyList());
     }
 
+    @Test
+    void generateForEvent_givenPersistedVenue_usesVenueReloadedInTransaction() {
+        // The caller's venue stands in for a detached one: it has an id but no sections loaded.
+        Event event = createEventWithVenue();
+        Venue managedVenue = event.getVenue();
+        Venue detachedVenue = new Venue();
+        detachedVenue.setId(7L);
+        detachedVenue.setName("Test Arena");
+        event.setVenue(detachedVenue);
+
+        when(venueRepository.findById(7L)).thenReturn(java.util.Optional.of(managedVenue));
+        when(userRepository.findAll()).thenReturn(List.of(createSeller()));
+        when(ticketRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        generator.generateForEvent(event);
+
+        verify(ticketRepository, org.mockito.Mockito.atLeastOnce()).saveAll(ticketCaptor.capture());
+        assertThat(ticketCaptor.getAllValues().getFirst()).hasSize(6);
+        verify(venueRepository, org.mockito.Mockito.never()).saveAndFlush(any(Venue.class));
+    }
+
     // --- Helpers ---
 
     private Event createEventWithVenue() {

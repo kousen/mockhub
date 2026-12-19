@@ -270,6 +270,37 @@ class TicketmasterSyncServiceTest {
     }
 
     @Test
+    @ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void syncEvents_givenEventThatFailsToProcess_reportsFailureCountAtWarn(
+            org.springframework.boot.test.system.CapturedOutput output) {
+        TicketmasterEventResponse tmEvent = createSampleEvent("TM-FAIL-1", "Fails To Process");
+
+        when(ticketmasterService.searchEvents(org.mockito.ArgumentMatchers.eq("music"),
+                anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(tmEvent));
+        when(eventRepository.findByTicketmasterEventId("TM-FAIL-1"))
+                .thenThrow(new IllegalStateException("could not initialize proxy - no session"));
+
+        syncService.syncEvents();
+
+        assertThat(output.getOut()).containsPattern("WARN.*0 new, 0 updated, 0 skipped, 1 FAILED, 0 of 3 classification fetches FAILED");
+    }
+
+    @Test
+    @ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void syncEvents_givenEveryFetchFails_reportsFetchFailuresAtWarn(
+            org.springframework.boot.test.system.CapturedOutput output) {
+        when(ticketmasterService.searchEvents(anyString(), anyString(), anyString(),
+                org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenThrow(new org.springframework.web.client.RestClientException("API error"));
+
+        syncService.syncEvents();
+
+        assertThat(output.getOut()).containsPattern("WARN.*3 of 3 classification fetches FAILED");
+    }
+
+    @Test
     void syncEvents_givenApiError_continuesWithOtherClassifications() {
         when(ticketmasterService.searchEvents(org.mockito.ArgumentMatchers.eq("music"),
                 anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt(),
