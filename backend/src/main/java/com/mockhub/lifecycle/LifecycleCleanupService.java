@@ -85,6 +85,12 @@ public class LifecycleCleanupService {
     public void runCleanup() {
         Instant now = Instant.now();
 
+        // Must run before this transaction writes anything. Each abandoned order is failed on
+        // its own connection (REQUIRES_NEW); if this transaction has already flushed an update
+        // to the same ticket or listing — an event that just passed, say — that connection
+        // waits on a lock we hold while we wait for it to return, and the scheduler thread
+        // never comes back (production, 2026-12-20).
+        int abandonedCheckouts = failAbandonedCheckouts(now);
         int expiredByDeadline = expireListingsPastDeadline(now);
         int expiredByEvent = expireListingsForPastEvents(now);
         int expiredByInactiveEvent = expireListingsForInactiveEvents();
@@ -92,7 +98,6 @@ public class LifecycleCleanupService {
         int deletedNotifications = deleteOldReadNotifications(now);
         int expiredPaymentCredentials = expirePaymentCredentials(now);
         int expiredApprovals = expireProposedApprovals(now);
-        int abandonedCheckouts = failAbandonedCheckouts(now);
         int deletedOAuth2Authorizations = deleteExpiredOAuth2Authorizations(now);
         int deletedOAuth2Clients = deleteStaleUnauthorizedOAuth2Clients(now);
         int purgedPriceRows = purgeDeadPriceHistory(now);
