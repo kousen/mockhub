@@ -329,8 +329,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: docker/setup-buildx-action@v4
+
+      # The layer cache keeps the dependency-download layer between runs, so the
+      # build only goes to Maven Central when the Gradle build files change.
       - name: Build backend image
-        run: docker build -t mockhub-backend ./backend
+        uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          tags: mockhub-backend
+          push: false
+          cache-from: type=gha,scope=backend-image
+          cache-to: type=gha,scope=backend-image,mode=max
 
       - name: Build frontend image
         run: docker build -t mockhub-frontend ./frontend
